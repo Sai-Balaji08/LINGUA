@@ -1,5 +1,6 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { preferencesSchema } from "@/lib/preferences";
@@ -107,6 +108,8 @@ export async function completeOnboarding(input: unknown): Promise<OnboardingResu
     { onConflict: "user_id,language_id" },
   );
   if (langError) return { ok: false, error: "We saved your preferences but not your course. Please try again." };
+
+  revalidatePath("/", "layout");
 
   return {
     ok: true,

@@ -3,6 +3,7 @@
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, BookmarkPlus, Check, CheckCircle2, Loader2, RotateCcw, Trophy, X, XCircle } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Exercise, Skill, VocabularyWord } from "@/lib/types";
 import { validateAnswer, type Response, type Verdict } from "@/lib/exercises/validate";
@@ -34,6 +35,7 @@ const SKILL_LABEL: Record<Skill, string> = { reading: "Reading", listening: "Lis
 
 export function LessonPlayer(props: Props) {
   const { lessonId, exercises, vocabulary, locale } = props;
+  const router = useRouter();
   const reduce = useReducedMotion();
   const [phase, setPhase] = useState<Phase>("intro");
   const [index, setIndex] = useState(0);
@@ -75,20 +77,27 @@ export function LessonPlayer(props: Props) {
     async (answers: typeof recorded) => {
       setPhase("saving");
       setError(null);
-      const res = await submitLesson({
-        lessonId,
-        answers,
-        durationSeconds: Math.max(1, Math.round((Date.now() - startedAt.current) / 1000)),
-      });
-      if (!res.ok) {
-        setError(res.error);
+      try {
+        const elapsed = startedAt.current > 0 ? Math.round((Date.now() - startedAt.current) / 1000) : 1;
+        const res = await submitLesson({
+          lessonId,
+          answers,
+          durationSeconds: Math.min(4 * 3600, Math.max(1, elapsed)),
+        });
+        if (!res.ok) {
+          setError(res.error);
+          setPhase("feedback");
+          return;
+        }
+        setResult(res);
+        setPhase("summary");
+        router.refresh();
+      } catch {
+        setError("We could not reach the server to save your result. Check your connection and try again.");
         setPhase("feedback");
-        return;
       }
-      setResult(res);
-      setPhase("summary");
     },
-    [lessonId],
+    [lessonId, router],
   );
 
   const advance = useCallback(() => {
@@ -237,9 +246,9 @@ export function LessonPlayer(props: Props) {
           {error && <div className="mt-4"><Notice tone="error">{error}</Notice></div>}
 
           <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-center">
-            {result.passed && props.nextLesson ? (
-              <Link href={`/learn/${props.nextLesson.id}`} className="btn-primary !px-6 !py-3">
-                Next: {props.nextLesson.title} <ArrowRight size={16} aria-hidden="true" />
+            {result.passed && (result.nextLesson ?? props.nextLesson) ? (
+              <Link href={`/learn/${(result.nextLesson ?? props.nextLesson)!.id}`} className="btn-primary !px-6 !py-3">
+                Next: {(result.nextLesson ?? props.nextLesson)!.title} <ArrowRight size={16} aria-hidden="true" />
               </Link>
             ) : null}
             <button type="button" className="btn-ghost !px-6 !py-3" onClick={begin}>

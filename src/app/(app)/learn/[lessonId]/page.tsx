@@ -16,7 +16,7 @@ export default async function LessonPage({ params }: { params: Promise<{ lessonI
   const bundle = await getLessonBundle(supabase, lessonId);
   if (!bundle || bundle.exercises.length === 0) notFound();
 
-  const outline = await getCourseOutline(supabase, bundle.language.id);
+  const outline = await getCourseOutline(supabase, bundle.language.id, bundle.course.id);
   const flat = flattenLessons(outline);
   const at = flat.findIndex((f) => f.lesson.id === lessonId);
   const next = at >= 0 ? flat[at + 1] : undefined;

@@ -25,7 +25,33 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       {sp.error === "link" && (
         <div className="mb-5">
           <Notice tone="error" title="That link did not work">
-            It may have expired or already been used. Log in, or request a new link.
+            It may have expired or already been used. Log in, or{" "}
+            <Link href="/verify" className="font-semibold underline">
+              request a new verification email
+            </Link>
+            .
+          </Notice>
+        </div>
+      )}
+      {sp.error === "expired" && (
+        <div className="mb-5">
+          <Notice tone="error" title="That verification link has expired">
+            Confirmation links are one-time and expire quickly.{" "}
+            <Link href="/verify" className="font-semibold underline">
+              Request a fresh verification email
+            </Link>{" "}
+            or try logging in if you already confirmed your account.
+          </Notice>
+        </div>
+      )}
+      {sp.error === "pkce" && (
+        <div className="mb-5">
+          <Notice tone="info" title="Open the link in the same browser">
+            Your email may already be confirmed, or the link was opened on a different browser/device. Try logging in below, or{" "}
+            <Link href="/verify" className="font-semibold underline">
+              resend the verification email
+            </Link>
+            .
           </Notice>
         </div>
       )}

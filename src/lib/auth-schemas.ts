@@ -23,6 +23,14 @@ export const signInSchema = z.object({
 
 export const resetRequestSchema = z.object({ email: emailSchema });
 
+export const verifyOtpSchema = z.object({
+  email: emailSchema,
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6,8}$/, "Enter the 6-digit code from your email."),
+});
+
 export const newPasswordSchema = z
   .object({ password: passwordSchema, confirm: z.string() })
   .refine((v) => v.password === v.confirm, { path: ["confirm"], message: "The passwords do not match." });

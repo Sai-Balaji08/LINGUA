@@ -4,12 +4,13 @@ export interface ActionState {
   error?: string;
   message?: string;
   fieldErrors?: Record<string, string>;
+  unverifiedEmail?: string;
 }
 
 export const initialState: ActionState = { ok: false };
 
-export function fail(error: string, fieldErrors?: Record<string, string>): ActionState {
-  return { ok: false, error, fieldErrors };
+export function fail(error: string, fieldErrors?: Record<string, string>, unverifiedEmail?: string): ActionState {
+  return { ok: false, error, fieldErrors, ...(unverifiedEmail ? { unverifiedEmail } : {}) };
 }
 
 export function succeed(message?: string): ActionState {
