@@ -1,25 +1,24 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, BookOpen, Check, CheckCircle2, ChevronRight, Square, Volume2 } from "lucide-react";
+import { ArrowRight, BookOpen, CheckCircle2, ChevronRight, SlidersHorizontal, Square, Volume2 } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
 import { useLearner } from "@/components/LearnerProvider";
-import {
-  getTargetOptions,
-  LANGUAGES,
-  languageNameIn,
-  SUPPORTED_LANGUAGES,
-  type LangCode,
-} from "@/lib/i18n/languages";
+import { OnboardingFlow } from "@/components/OnboardingFlow";
+import { LANGUAGES, languageNameIn } from "@/lib/i18n/languages";
 import { formatText } from "@/lib/i18n/translations";
 
 export function LearnerLanding() {
   const {
     user,
-    hasChosenNative,
+    hydrated,
+    onboardingCompleted,
     nativeLang,
     targetLang,
+    dailyMinutes,
+    learningLevel,
     ui,
+    onboardingUi,
     course,
     progress,
     nextLesson,
@@ -27,17 +26,26 @@ export function LearnerLanding() {
     speakingKey,
     speechSupported,
     toggleSpeak,
-    selectNativeLang,
-    selectTargetLang,
+    startReonboarding,
   } = useLearner();
 
+  // Wait for client hydration before choosing between onboarding and Home so there is zero screen flash
+  if (!hydrated) {
+    return <div className="min-h-screen bg-paper" />;
+  }
+
+  // First-time setup: 4-step native-language onboarding flow before showing Home
+  if (!onboardingCompleted) {
+    return <OnboardingFlow />;
+  }
+
   const nativeMeta = LANGUAGES[nativeLang];
-  const targetOptions = getTargetOptions(nativeLang);
+  const targetName = languageNameIn(targetLang, nativeLang);
   const totalLessons = course.flatLessons.length;
   const pct = totalLessons ? Math.round((completedCount / totalLessons) * 100) : 0;
   const allComplete = completedCount === totalLessons && totalLessons > 0;
 
-  const spokenWelcome = `${formatText(ui.welcomeUser, { username: user.username })}. ${ui.askNativeTitle} ${course.title}. ${
+  const spokenHome = `${formatText(ui.welcomeUser, { username: user.username })}. ${course.title}. ${
     nextLesson ? `${ui.upNextLabel}: ${nextLesson.title}.` : ""
   }`;
 
@@ -46,127 +54,62 @@ export function LearnerLanding() {
       <AppHeader />
 
       <main className="mx-auto max-w-6xl space-y-8 px-4 py-7 sm:px-6 sm:py-9">
-        {/* 1. Native Language Picker — clean & immediate */}
-        <section aria-labelledby="native-lang-heading" className="card p-5 sm:p-7">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="text-xs font-semibold text-cobalt">
-                {formatText(ui.welcomeUser, { username: user.username })}
-              </p>
-              <h1 id="native-lang-heading" className="mt-1 font-display text-2xl font-extrabold tracking-tight sm:text-3xl">
-                {ui.askNativeTitle}
-              </h1>
-            </div>
+        {/* Compact Plan Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-sm font-bold text-ink">
+              {formatText(ui.welcomeUser, { username: user.username })}
+            </p>
+            <p className="mt-0.5 text-xs font-medium text-mute tabular-nums">
+              {nativeMeta.nativeName} → {targetName} · {onboardingUi.timeLabels[dailyMinutes].label} ·{" "}
+              {onboardingUi.levelLabels[learningLevel]}
+            </p>
+          </div>
 
+          <div className="flex items-center gap-2">
             {speechSupported && (
               <button
                 type="button"
-                onClick={() => toggleSpeak("landing-intro", spokenWelcome, nativeMeta.speechLocale)}
-                className="btn-ghost shrink-0 whitespace-nowrap !px-3.5 !py-2 text-xs"
+                onClick={() => toggleSpeak("home-summary", spokenHome, nativeMeta.speechLocale)}
+                className="btn-ghost whitespace-nowrap !px-3 !py-1.5 text-xs"
               >
-                {speakingKey === "landing-intro" ? (
+                {speakingKey === "home-summary" ? (
                   <>
-                    <Square size={14} aria-hidden="true" />
+                    <Square size={13} aria-hidden="true" />
                     <span>{ui.stopReading}</span>
                   </>
                 ) : (
                   <>
-                    <Volume2 size={15} className="text-cobalt" aria-hidden="true" />
+                    <Volume2 size={14} className="text-cobalt" aria-hidden="true" />
                     <span>{ui.listenIntroBtn}</span>
                   </>
                 )}
               </button>
             )}
+
+            <button
+              type="button"
+              onClick={startReonboarding}
+              className="btn-ghost whitespace-nowrap !px-3 !py-1.5 text-xs"
+            >
+              <SlidersHorizontal size={13} aria-hidden="true" />
+              <span>{onboardingUi.changeSetupBtn}</span>
+            </button>
           </div>
+        </div>
 
-          <div
-            role="radiogroup"
-            aria-labelledby="native-lang-heading"
-            className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6"
-          >
-            {SUPPORTED_LANGUAGES.map((code: LangCode) => {
-              const meta = LANGUAGES[code];
-              const selected = hasChosenNative && nativeLang === code;
-              const isCurrentDisplay = !hasChosenNative && code === "en";
-              return (
-                <button
-                  key={code}
-                  type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  data-native-lang={code}
-                  onClick={() => selectNativeLang(code)}
-                  className={`flex flex-col items-start rounded-2xl border-2 px-4 py-3.5 text-left transition ${
-                    selected
-                      ? "border-cobalt bg-cobalt-soft/70"
-                      : isCurrentDisplay
-                        ? "border-line bg-sunk/40 hover:border-cobalt/60 hover:bg-sunk"
-                        : "border-line bg-surface hover:border-cobalt/60 hover:bg-sunk/60"
-                  }`}
-                >
-                  <div className="flex w-full items-center justify-between gap-2">
-                    <span className="font-script text-xl font-extrabold text-cobalt">{meta.sampleChar}</span>
-                    {selected && (
-                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-cobalt text-white">
-                        <Check size={12} aria-hidden="true" />
-                      </span>
-                    )}
-                  </div>
-                  <span className="mt-2 font-script text-base font-bold text-ink">{meta.nativeName}</span>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* 2. Target Language Selector — single clean row */}
-        <section aria-labelledby="target-lang-heading" className="space-y-3">
-          <h2 id="target-lang-heading" className="font-display text-lg font-extrabold sm:text-xl">
-            {ui.askTargetTitle}
-          </h2>
-
-          <div
-            role="radiogroup"
-            aria-labelledby="target-lang-heading"
-            className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5"
-          >
-            {targetOptions.map((meta) => {
-              const selected = targetLang === meta.code;
-              const localizedLabel = languageNameIn(meta.code, nativeLang);
-              return (
-                <button
-                  key={meta.code}
-                  type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  data-target-lang={meta.code}
-                  onClick={() => selectTargetLang(meta.code)}
-                  className={`flex items-center justify-between gap-2 rounded-2xl border-2 px-4 py-3 text-left transition ${
-                    selected
-                      ? "border-cobalt bg-cobalt text-white"
-                      : "border-line bg-surface text-ink hover:border-cobalt/60 hover:bg-sunk/60"
-                  }`}
-                >
-                  <span className="truncate font-script text-base font-bold">{localizedLabel}</span>
-                  {selected && <Check size={16} className="shrink-0 text-white" aria-hidden="true" />}
-                </button>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* 3. Focal Course Banner & Next Lesson */}
+        {/* Focal Course Banner & Next Lesson */}
         <section
           aria-label={course.title}
-          className="rounded-3xl bg-cobalt px-6 py-6 text-white sm:px-8 sm:py-7"
+          className="rounded-3xl bg-cobalt px-6 py-6 text-white sm:px-8 sm:py-8"
         >
           <div className="grid items-center gap-6 lg:grid-cols-12">
             <div className="space-y-3 lg:col-span-7">
-              <h2 className="font-display text-2xl font-extrabold leading-tight sm:text-3xl">
+              <h1 className="font-display text-2xl font-extrabold leading-tight sm:text-4xl">
                 {course.title}
-              </h2>
+              </h1>
 
-              <div className="max-w-md space-y-1.5">
+              <div className="max-w-md space-y-1.5 pt-1">
                 <div className="flex items-center justify-between text-xs font-semibold text-white/90 tabular-nums">
                   <span>{formatText(ui.lessonsCount, { done: completedCount, total: totalLessons })}</span>
                   <span>{pct}%</span>
@@ -186,9 +129,9 @@ export function LearnerLanding() {
                   <p className="text-xs font-bold uppercase tracking-wider text-cobalt">
                     {allComplete ? ui.reviewLesson : ui.upNextLabel}
                   </p>
-                  <h3 className="mt-1 font-display text-lg font-extrabold text-ink">
+                  <h2 className="mt-1 font-display text-lg font-extrabold text-ink">
                     {nextLesson.title}
-                  </h3>
+                  </h2>
                 </div>
                 <Link
                   href={`/learn/${nextLesson.id}`}
@@ -208,7 +151,7 @@ export function LearnerLanding() {
           </div>
         </section>
 
-        {/* 4. Compact 6 Learning Categories */}
+        {/* 6 Learning Categories */}
         <section aria-labelledby="categories-heading" className="space-y-4">
           <div className="flex items-center justify-between gap-3">
             <h2 id="categories-heading" className="font-display text-xl font-extrabold sm:text-2xl">

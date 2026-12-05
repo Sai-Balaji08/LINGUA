@@ -228,4 +228,13 @@ describe("learner progress and next-lesson advancement", () => {
     expect(card?.repetitions).toBe(1);
     expect(card?.interval_days).toBeGreaterThanOrEqual(1);
   });
+
+  it("personalizes the starting lesson based on selected learning level", () => {
+    const course = buildCourse("te", "en");
+    const emptyProgress = {};
+    expect(getNextLesson(course.flatLessons, emptyProgress, "beginner")?.id).toBe("greetings-1");
+    expect(getNextLesson(course.flatLessons, emptyProgress, "anything")?.id).toBe("greetings-1");
+    expect(getNextLesson(course.flatLessons, emptyProgress, "intermediate")?.id).toBe("food-1");
+    expect(getNextLesson(course.flatLessons, emptyProgress, "advanced")?.id).toBe("work-1");
+  });
 });

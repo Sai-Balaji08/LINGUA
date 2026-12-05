@@ -2,6 +2,12 @@ import { nextReview, type Rating } from "@/lib/srs";
 import type { Skill, VocabularyWord } from "@/lib/types";
 import { defaultTargetFor, isLangCode, type LangCode } from "./i18n/languages";
 import { pairKeyOf, type LocalizedLesson } from "./i18n/curriculum";
+import {
+  DAILY_MINUTE_OPTIONS,
+  LEARNING_LEVEL_OPTIONS,
+  type DailyMinutes,
+  type LearningLevel,
+} from "./i18n/onboarding-translations";
 
 export interface LessonProgressRecord {
   lessonId: string;
@@ -44,6 +50,9 @@ export interface SavedVocabRecord {
 export interface LearnerState {
   nativeLang: LangCode | null;
   targetLang: LangCode;
+  dailyMinutes: DailyMinutes;
+  learningLevel: LearningLevel;
+  onboardingCompleted: boolean;
   progressByPair: Record<string, Record<string, LessonProgressRecord>>;
   attempts: AttemptRecord[];
   savedWords: SavedVocabRecord[];
@@ -53,6 +62,9 @@ export function createInitialLearnerState(): LearnerState {
   return {
     nativeLang: null,
     targetLang: "en",
+    dailyMinutes: 10,
+    learningLevel: "beginner",
+    onboardingCompleted: false,
     progressByPair: {},
     attempts: [],
     savedWords: [],
@@ -72,9 +84,18 @@ export function loadLearnerState(userKey: string): LearnerState {
     const nativeLang = isLangCode(parsed.nativeLang) ? parsed.nativeLang : null;
     const rawTarget = isLangCode(parsed.targetLang) ? parsed.targetLang : nativeLang ? defaultTargetFor(nativeLang) : "en";
     const targetLang = nativeLang && rawTarget === nativeLang ? defaultTargetFor(nativeLang) : rawTarget;
+    const dailyMinutes = (DAILY_MINUTE_OPTIONS as readonly number[]).includes(parsed.dailyMinutes ?? -1)
+      ? (parsed.dailyMinutes as DailyMinutes)
+      : 10;
+    const learningLevel = (LEARNING_LEVEL_OPTIONS as readonly string[]).includes(parsed.learningLevel ?? "")
+      ? (parsed.learningLevel as LearningLevel)
+      : "beginner";
     return {
       nativeLang,
       targetLang,
+      dailyMinutes,
+      learningLevel,
+      onboardingCompleted: Boolean(parsed.onboardingCompleted),
       progressByPair: parsed.progressByPair && typeof parsed.progressByPair === "object" ? parsed.progressByPair : {},
       attempts: Array.isArray(parsed.attempts) ? parsed.attempts : [],
       savedWords: Array.isArray(parsed.savedWords) ? parsed.savedWords : [],
@@ -103,6 +124,30 @@ export function setTargetLanguage(state: LearnerState, targetLang: LangCode): Le
   return { ...state, targetLang };
 }
 
+export function completeOnboarding(
+  state: LearnerState,
+  prefs: {
+    nativeLang: LangCode;
+    targetLang: LangCode;
+    dailyMinutes: DailyMinutes;
+    learningLevel: LearningLevel;
+  },
+): LearnerState {
+  const safeTarget = prefs.targetLang === prefs.nativeLang ? defaultTargetFor(prefs.nativeLang) : prefs.targetLang;
+  return {
+    ...state,
+    nativeLang: prefs.nativeLang,
+    targetLang: safeTarget,
+    dailyMinutes: prefs.dailyMinutes,
+    learningLevel: prefs.learningLevel,
+    onboardingCompleted: true,
+  };
+}
+
+export function reopenOnboarding(state: LearnerState): LearnerState {
+  return { ...state, onboardingCompleted: false };
+}
+
 export function getPairProgress(state: LearnerState, nativeLang: LangCode, targetLang: LangCode): Record<string, LessonProgressRecord> {
   return state.progressByPair[pairKeyOf(nativeLang, targetLang)] ?? {};
 }
@@ -110,9 +155,14 @@ export function getPairProgress(state: LearnerState, nativeLang: LangCode, targe
 export function getNextLesson(
   flatLessons: LocalizedLesson[],
   progress: Record<string, LessonProgressRecord>,
+  level: LearningLevel = "beginner",
 ): LocalizedLesson | null {
   if (!flatLessons.length) return null;
-  return flatLessons.find((l) => progress[l.id]?.status !== "completed") ?? flatLessons[0];
+  const startId =
+    level === "advanced" ? "work-1" : level === "intermediate" ? "food-1" : flatLessons[0].id;
+  const startIdx = Math.max(0, flatLessons.findIndex((l) => l.id === startId));
+  const ordered = [...flatLessons.slice(startIdx), ...flatLessons.slice(0, startIdx)];
+  return ordered.find((l) => progress[l.id]?.status !== "completed") ?? flatLessons[0];
 }
 
 export function getNextLessonAfter(

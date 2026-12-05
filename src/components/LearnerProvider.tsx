@@ -8,8 +8,15 @@ import { buildCourse, pairKeyOf, type LocalizedCourse, type LocalizedLesson } fr
 import { LANGUAGES, type LangCode } from "@/lib/i18n/languages";
 import { getUI, type UIText } from "@/lib/i18n/translations";
 import {
+  getOnboardingText,
+  type DailyMinutes,
+  type LearningLevel,
+  type OnboardingText,
+} from "@/lib/i18n/onboarding-translations";
+import {
   addCustomWordToDeck,
   applyCardReview,
+  completeOnboarding,
   countCompletedLessons,
   createInitialLearnerState,
   getNextLesson,
@@ -17,6 +24,7 @@ import {
   loadLearnerState,
   recordLessonAttempt,
   removeWordFromDeck,
+  reopenOnboarding,
   saveLearnerState,
   saveWordsToDeck,
   setNativeLanguage,
@@ -32,9 +40,13 @@ interface LearnerContextValue {
   hydrated: boolean;
   state: LearnerState;
   hasChosenNative: boolean;
+  onboardingCompleted: boolean;
   nativeLang: LangCode;
   targetLang: LangCode;
+  dailyMinutes: DailyMinutes;
+  learningLevel: LearningLevel;
   ui: UIText;
+  onboardingUi: OnboardingText;
   course: LocalizedCourse;
   progress: Record<string, LessonProgressRecord>;
   nextLesson: LocalizedLesson | null;
@@ -48,6 +60,13 @@ interface LearnerContextValue {
   stopSpeech: () => void;
   selectNativeLang: (lang: LangCode) => void;
   selectTargetLang: (lang: LangCode) => void;
+  finishOnboarding: (prefs: {
+    nativeLang: LangCode;
+    targetLang: LangCode;
+    dailyMinutes: DailyMinutes;
+    learningLevel: LearningLevel;
+  }) => void;
+  startReonboarding: () => void;
   completeLesson: (input: {
     lessonId: string;
     score: number;
@@ -228,11 +247,33 @@ export function LearnerProvider({ user, children }: { user: SessionUser; childre
     [persist, stopSpeech],
   );
 
+  const finishOnboarding = useCallback(
+    (prefs: {
+      nativeLang: LangCode;
+      targetLang: LangCode;
+      dailyMinutes: DailyMinutes;
+      learningLevel: LearningLevel;
+    }) => {
+      stopSpeech();
+      persist((prev) => completeOnboarding(prev, prefs));
+    },
+    [persist, stopSpeech],
+  );
+
+  const startReonboarding = useCallback(() => {
+    stopSpeech();
+    persist((prev) => reopenOnboarding(prev));
+  }, [persist, stopSpeech]);
+
   const ui = useMemo(() => getUI(nativeLang), [nativeLang]);
+  const onboardingUi = useMemo(() => getOnboardingText(nativeLang), [nativeLang]);
   const course = useMemo(() => buildCourse(nativeLang, targetLang), [nativeLang, targetLang]);
   const pairKey = useMemo(() => pairKeyOf(nativeLang, targetLang), [nativeLang, targetLang]);
   const progress = useMemo(() => getPairProgress(state, nativeLang, targetLang), [state, nativeLang, targetLang]);
-  const nextLesson = useMemo(() => getNextLesson(course.flatLessons, progress), [course.flatLessons, progress]);
+  const nextLesson = useMemo(
+    () => getNextLesson(course.flatLessons, progress, state.learningLevel),
+    [course.flatLessons, progress, state.learningLevel],
+  );
   const completedCount = useMemo(
     () => countCompletedLessons(course.flatLessons, progress),
     [course.flatLessons, progress],
@@ -334,9 +375,13 @@ export function LearnerProvider({ user, children }: { user: SessionUser; childre
       hydrated,
       state,
       hasChosenNative,
+      onboardingCompleted: state.onboardingCompleted,
       nativeLang,
       targetLang,
+      dailyMinutes: state.dailyMinutes,
+      learningLevel: state.learningLevel,
       ui,
+      onboardingUi,
       course,
       progress,
       nextLesson,
@@ -350,6 +395,8 @@ export function LearnerProvider({ user, children }: { user: SessionUser; childre
       stopSpeech,
       selectNativeLang,
       selectTargetLang,
+      finishOnboarding,
+      startReonboarding,
       completeLesson,
       saveLessonVocab,
       addCustomVocab,
@@ -365,6 +412,7 @@ export function LearnerProvider({ user, children }: { user: SessionUser; childre
       nativeLang,
       targetLang,
       ui,
+      onboardingUi,
       course,
       progress,
       nextLesson,
@@ -378,6 +426,8 @@ export function LearnerProvider({ user, children }: { user: SessionUser; childre
       stopSpeech,
       selectNativeLang,
       selectTargetLang,
+      finishOnboarding,
+      startReonboarding,
       completeLesson,
       saveLessonVocab,
       addCustomVocab,
