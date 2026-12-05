@@ -20,13 +20,26 @@ const config: Config = {
         coral: { DEFAULT: withVar("coral"), soft: withVar("coral-soft") },
       },
       fontFamily: {
-        display: ['"Bricolage Grotesque"', "system-ui", "sans-serif"],
-        sans: ['"Figtree"', "system-ui", "sans-serif"],
-        script: [
+        display: [
+          '"Bricolage Grotesque"',
+          '"Noto Sans Telugu"',
+          '"Noto Sans Tamil"',
           '"Noto Sans Devanagari"',
-          '"Noto Sans JP"',
-          '"Noto Sans Arabic"',
-          '"Noto Sans SC"',
+          "system-ui",
+          "sans-serif",
+        ],
+        sans: [
+          '"Figtree"',
+          '"Noto Sans Telugu"',
+          '"Noto Sans Tamil"',
+          '"Noto Sans Devanagari"',
+          "system-ui",
+          "sans-serif",
+        ],
+        script: [
+          '"Noto Sans Telugu"',
+          '"Noto Sans Tamil"',
+          '"Noto Sans Devanagari"',
           '"Bricolage Grotesque"',
           "system-ui",
           "sans-serif",

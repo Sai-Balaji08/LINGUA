@@ -6,21 +6,25 @@ import type { Exercise } from "@/lib/types";
 import type { Response, Verdict } from "@/lib/exercises/validate";
 import { seededShuffle, strings, wordBank } from "@/lib/exercises/helpers";
 import { wordCount } from "@/lib/exercises/validate";
+import { formatText, getUI, type UIText } from "@/lib/i18n/translations";
 
 /**
- * The answer area for one exercise. It only collects a response; checking is done by the parent
- * (instant feedback in lessons, server-side scoring in the placement check).
+ * The answer area for one exercise. Collects a response while rendering all controls and hints
+ * in the learner's native language (`ui`) and speaking audio in the target language (`locale`).
  */
-
 export interface ExerciseInputProps {
   exercise: Exercise;
   response: Response | null;
   onChange: (response: Response | null) => void;
   /** Locks the inputs once an answer has been checked. */
   locked?: boolean;
-  /** BCP-47 locale used for speech, e.g. "es-ES". */
+  /** BCP-47 locale used for target-language speech, e.g. "en-US" or "te-IN". */
   locale: string;
   verdict?: Verdict | null;
+  /** Localized UI copy in the learner's native language. Defaults to English. */
+  ui?: UIText;
+  /** Target language name in the learner's native language (for placeholders). */
+  targetName?: string;
 }
 
 export function speak(text: string, locale: string, rate = 0.9) {
@@ -29,6 +33,12 @@ export function speak(text: string, locale: string, rate = 0.9) {
   const u = new SpeechSynthesisUtterance(text);
   u.lang = locale;
   u.rate = rate;
+  const voices = window.speechSynthesis.getVoices();
+  const prefix = locale.toLowerCase().split("-")[0];
+  const match =
+    voices.find((v) => v.lang.toLowerCase() === locale.toLowerCase()) ??
+    voices.find((v) => v.lang.toLowerCase().startsWith(prefix));
+  if (match) u.voice = match;
   window.speechSynthesis.speak(u);
   return true;
 }
@@ -56,42 +66,44 @@ function optionTone(state: "idle" | "selected" | "right" | "wrong" | "dim") {
 }
 
 export function ExerciseInput(props: ExerciseInputProps) {
-  const { exercise } = props;
+  const ui = props.ui ?? getUI("en");
+  const merged = { ...props, ui };
+  const { exercise } = merged;
   switch (exercise.type) {
     case "multiple_choice":
     case "grammar":
-      return <ChoiceInput {...props} />;
+      return <ChoiceInput {...merged} />;
     case "listening":
       return (
         <div className="space-y-4">
-          <ListenPlayer exercise={exercise} locale={props.locale} />
-          <ChoiceInput {...props} />
+          <ListenPlayer exercise={exercise} locale={merged.locale} ui={ui} />
+          <ChoiceInput {...merged} />
         </div>
       );
     case "reading":
       return (
         <div className="space-y-4">
           <Passage exercise={exercise} />
-          <ChoiceInput {...props} />
+          <ChoiceInput {...merged} />
         </div>
       );
     case "translation":
     case "fill_blank":
-      return <TextInput {...props} multiline={false} />;
+      return <TextInput {...merged} multiline={false} />;
     case "writing":
-      return <TextInput {...props} multiline />;
+      return <TextInput {...merged} multiline />;
     case "word_arrangement":
-      return <ArrangeInput {...props} />;
+      return <ArrangeInput {...merged} />;
     case "matching":
-      return <MatchInput {...props} />;
+      return <MatchInput {...merged} />;
     case "speaking":
-      return <SpeakInput {...props} />;
+      return <SpeakInput {...merged} />;
   }
 }
 
 /* ------------------------------ choice ------------------------------ */
 
-function ChoiceInput({ exercise, response, onChange, locked, verdict }: ExerciseInputProps) {
+function ChoiceInput({ exercise, response, onChange, locked, verdict }: ExerciseInputProps & { ui: UIText }) {
   const options = [...(exercise.exercise_options ?? [])].sort((a, b) => a.position - b.position);
   const chosen = response?.kind === "choice" ? response.optionId : null;
   const showResult = Boolean(locked && verdict);
@@ -112,9 +124,9 @@ function ChoiceInput({ exercise, response, onChange, locked, verdict }: Exercise
             onClick={() => onChange({ kind: "choice", optionId: o.id })}
             className={`${optionBase} ${optionTone(state)} flex items-center justify-between gap-3`}
           >
-            <span lang={undefined}>{o.text}</span>
-            {showResult && isRight && <Check size={18} className="shrink-0 text-mint" aria-label="Correct answer" />}
-            {showResult && !isRight && isChosen && <X size={18} className="shrink-0 text-coral" aria-label="Your answer" />}
+            <span>{o.text}</span>
+            {showResult && isRight && <Check size={18} className="shrink-0 text-mint" aria-label="Correct" />}
+            {showResult && !isRight && isChosen && <X size={18} className="shrink-0 text-coral" aria-label="Incorrect" />}
           </button>
         );
       })}
@@ -124,7 +136,7 @@ function ChoiceInput({ exercise, response, onChange, locked, verdict }: Exercise
 
 /* ------------------------------ listening ------------------------------ */
 
-function ListenPlayer({ exercise, locale }: { exercise: Exercise; locale: string }) {
+function ListenPlayer({ exercise, locale, ui }: { exercise: Exercise; locale: string; ui: UIText }) {
   const spoken = typeof exercise.content.speak === "string" ? exercise.content.speak : "";
   const [supported, setSupported] = useState(true);
   const [showText, setShowText] = useState(false);
@@ -135,9 +147,7 @@ function ListenPlayer({ exercise, locale }: { exercise: Exercise; locale: string
   if (exercise.audio_url) {
     return (
       <div className="rounded-2xl border border-line bg-sunk p-4">
-        <audio controls src={exercise.audio_url} className="w-full" preload="none">
-          Your browser cannot play this audio.
-        </audio>
+        <audio controls src={exercise.audio_url} className="w-full" preload="none" />
       </div>
     );
   }
@@ -152,31 +162,26 @@ function ListenPlayer({ exercise, locale }: { exercise: Exercise; locale: string
         }}
         disabled={!supported || !spoken}
       >
-        <Volume2 size={18} aria-hidden="true" /> {plays ? "Play again" : "Play"}
+        <Volume2 size={18} aria-hidden="true" /> {plays ? ui.playAgain : ui.playAudio}
       </button>
       <button
         type="button"
         className="btn-ghost"
         onClick={() => {
-          if (speak(spoken, locale, 0.6)) setPlays((n) => n + 1);
+          if (speak(spoken, locale, 0.65)) setPlays((n) => n + 1);
         }}
         disabled={!supported || !spoken}
       >
-        <Ear size={16} aria-hidden="true" /> Slower
+        <Ear size={16} aria-hidden="true" /> {ui.playSlower}
       </button>
-      {!supported && (
-        <div className="w-full text-sm text-mute">
-          Your browser cannot play speech.{" "}
-          {showText ? (
-            <span lang={locale} className="font-semibold text-ink">
-              {spoken}
-            </span>
-          ) : (
-            <button type="button" className="font-semibold text-cobalt underline" onClick={() => setShowText(true)}>
-              Show the text instead
-            </button>
-          )}
-        </div>
+      {spoken && (
+        <button
+          type="button"
+          className="ml-auto text-sm font-semibold text-cobalt hover:underline"
+          onClick={() => setShowText((s) => !s)}
+        >
+          {showText ? spoken : ui.showTextInstead}
+        </button>
       )}
     </div>
   );
@@ -193,7 +198,6 @@ function Passage({ exercise }: { exercise: Exercise }) {
       <blockquote className="whitespace-pre-line text-base leading-relaxed">{passage}</blockquote>
       {entries.length > 0 && (
         <figcaption className="mt-3 border-t border-line pt-3 text-sm text-mute">
-          <span className="font-semibold text-ink">Helpful words: </span>
           {entries.map(([k, v], i) => (
             <span key={k}>
               {i > 0 && " · "}
@@ -208,29 +212,38 @@ function Passage({ exercise }: { exercise: Exercise }) {
 
 /* ------------------------------ text ------------------------------ */
 
-function TextInput({ exercise, response, onChange, locked, multiline }: ExerciseInputProps & { multiline: boolean }) {
+function TextInput({
+  exercise,
+  response,
+  onChange,
+  locked,
+  multiline,
+  ui,
+  targetName,
+}: ExerciseInputProps & { multiline: boolean; ui: UIText }) {
   const value = response?.kind === "text" ? response.text : "";
   const meaning = typeof exercise.content.meaning === "string" ? exercise.content.meaning : null;
   const keywords = strings(exercise.content.keywords);
   const minWords = typeof exercise.content.minWords === "number" ? exercise.content.minWords : null;
   const words = wordCount(value);
+  const placeholder = formatText(ui.typeAnswerPlaceholder, { target: targetName ?? "" });
 
   return (
     <div className="space-y-3">
-      {meaning && <p className="text-sm text-mute">Meaning: {meaning}</p>}
+      {meaning && <p className="text-sm font-medium text-mute">{meaning}</p>}
       {multiline ? (
         <textarea
-          aria-label="Your answer"
+          aria-label={placeholder}
           className="field min-h-36 text-base"
           value={value}
           disabled={locked}
           maxLength={1500}
           onChange={(e) => onChange({ kind: "text", text: e.target.value })}
-          placeholder="Write here…"
+          placeholder={placeholder}
         />
       ) : (
         <input
-          aria-label="Your answer"
+          aria-label={placeholder}
           className="field !py-3 text-base"
           value={value}
           disabled={locked}
@@ -239,19 +252,18 @@ function TextInput({ exercise, response, onChange, locked, multiline }: Exercise
           autoCapitalize="off"
           spellCheck={false}
           onChange={(e) => onChange({ kind: "text", text: e.target.value })}
-          placeholder="Type your answer"
+          placeholder={placeholder}
         />
       )}
       {multiline && (
         <div className="flex flex-wrap items-center gap-2 text-sm text-mute">
           {minWords && (
             <span className={words >= minWords ? "font-semibold text-mint" : ""}>
-              {words} / {minWords} words
+              {words} / {minWords}
             </span>
           )}
-          {keywords.length > 0 && <span>Try to use:</span>}
           {keywords.map((k) => (
-            <span key={k} className="rounded-full bg-sunk px-2.5 py-1 font-medium text-ink">
+            <span key={k} className="rounded-lg bg-sunk px-2.5 py-1 font-medium text-ink">
               {k}
             </span>
           ))}
@@ -263,11 +275,10 @@ function TextInput({ exercise, response, onChange, locked, multiline }: Exercise
 
 /* ------------------------------ word arrangement ------------------------------ */
 
-function ArrangeInput({ exercise, response, onChange, locked }: ExerciseInputProps) {
+function ArrangeInput({ exercise, response, onChange, locked, ui }: ExerciseInputProps & { ui: UIText }) {
   const bank = useMemo(() => wordBank(exercise), [exercise]);
   const chosen = response?.kind === "order" ? response.tokens : [];
 
-  // Remove one bank entry per chosen word, so repeated words are handled correctly.
   const remaining = useMemo(() => {
     const left = [...bank.map((t, i) => ({ t, i }))];
     for (const token of chosen) {
@@ -285,7 +296,7 @@ function ArrangeInput({ exercise, response, onChange, locked }: ExerciseInputPro
         aria-label="Your sentence"
         className="flex min-h-16 flex-wrap items-center gap-2 rounded-2xl border-2 border-dashed border-line bg-sunk p-3"
       >
-        {chosen.length === 0 && <span className="text-sm text-mute">Tap the words below to build the sentence.</span>}
+        {chosen.length === 0 && <span className="text-sm text-mute">{ui.arrangeEmpty}</span>}
         {chosen.map((t, i) => (
           <button
             key={`${t}-${i}`}
@@ -293,7 +304,7 @@ function ArrangeInput({ exercise, response, onChange, locked }: ExerciseInputPro
             disabled={locked}
             onClick={() => set(chosen.filter((_, j) => j !== i))}
             className="animate-pop rounded-xl border-2 border-cobalt bg-surface px-3.5 py-2 font-semibold shadow-sm transition hover:bg-cobalt-soft disabled:cursor-default"
-            aria-label={`Remove ${t}`}
+            aria-label={t}
           >
             {t}
           </button>
@@ -311,7 +322,7 @@ function ArrangeInput({ exercise, response, onChange, locked }: ExerciseInputPro
             {t}
           </button>
         ))}
-        {remaining.length === 0 && <span className="text-sm text-mute">All words used.</span>}
+        {remaining.length === 0 && <span className="text-sm text-mute">{ui.arrangeAllUsed}</span>}
       </div>
     </div>
   );
@@ -319,9 +330,16 @@ function ArrangeInput({ exercise, response, onChange, locked }: ExerciseInputPro
 
 /* ------------------------------ matching ------------------------------ */
 
-const PAIR_TONES = ["bg-cobalt-soft border-cobalt", "bg-saffron-soft border-saffron", "bg-mint-soft border-mint", "bg-coral-soft border-coral", "bg-sunk border-ink", "bg-cobalt-soft border-ink"];
+const PAIR_TONES = [
+  "bg-cobalt-soft border-cobalt",
+  "bg-saffron-soft border-saffron",
+  "bg-mint-soft border-mint",
+  "bg-coral-soft border-coral",
+  "bg-sunk border-ink",
+  "bg-cobalt-soft border-ink",
+];
 
-function MatchInput({ exercise, response, onChange, locked, verdict }: ExerciseInputProps) {
+function MatchInput({ exercise, response, onChange, locked, verdict, ui }: ExerciseInputProps & { ui: UIText }) {
   const left = useMemo(() => [...(exercise.exercise_options ?? [])].sort((a, b) => a.position - b.position), [exercise]);
   const right = useMemo(() => seededShuffle(left.map((o) => o.match_text ?? ""), exercise.id), [left, exercise.id]);
   const pairs = response?.kind === "pairs" ? response.pairs : {};
@@ -333,7 +351,6 @@ function MatchInput({ exercise, response, onChange, locked, verdict }: ExerciseI
   function pickLeft(text: string) {
     if (locked) return;
     if (pairs[text]) {
-      // Tapping a paired word unpairs it.
       const next = { ...pairs };
       delete next[text];
       onChange(Object.keys(next).length ? { kind: "pairs", pairs: next } : null);
@@ -360,10 +377,25 @@ function MatchInput({ exercise, response, onChange, locked, verdict }: ExerciseI
       <ul className="space-y-2.5" aria-label="Words">
         {left.map((o) => {
           const paired = pairs[o.text];
-          const tone = locked && verdict ? (correctPair(o) ? "border-mint bg-mint-soft" : "border-coral bg-coral-soft") : paired ? colourOf(o.text) : active === o.text ? "border-cobalt bg-cobalt-soft" : "border-line bg-surface hover:bg-sunk";
+          const tone =
+            locked && verdict
+              ? correctPair(o)
+                ? "border-mint bg-mint-soft"
+                : "border-coral bg-coral-soft"
+              : paired
+                ? colourOf(o.text)
+                : active === o.text
+                  ? "border-cobalt bg-cobalt-soft"
+                  : "border-line bg-surface hover:bg-sunk";
           return (
             <li key={o.id}>
-              <button type="button" disabled={locked} onClick={() => pickLeft(o.text)} aria-pressed={active === o.text} className={`${optionBase} ${tone}`}>
+              <button
+                type="button"
+                disabled={locked}
+                onClick={() => pickLeft(o.text)}
+                aria-pressed={active === o.text}
+                className={`${optionBase} ${tone}`}
+              >
                 {o.text}
               </button>
             </li>
@@ -373,17 +405,33 @@ function MatchInput({ exercise, response, onChange, locked, verdict }: ExerciseI
       <ul className="space-y-2.5" aria-label="Meanings">
         {right.map((r) => {
           const owner = leftFor(r);
-          const tone = locked && verdict ? "border-line bg-surface" : owner ? colourOf(owner) : active ? "border-line bg-surface hover:border-cobalt/60 hover:bg-sunk" : "border-line bg-surface";
+          const tone =
+            locked && verdict
+              ? "border-line bg-surface"
+              : owner
+                ? colourOf(owner)
+                : active
+                  ? "border-line bg-surface hover:border-cobalt/60 hover:bg-sunk"
+                  : "border-line bg-surface";
           return (
             <li key={r}>
-              <button type="button" disabled={locked || !active} onClick={() => pickRight(r)} className={`${optionBase} ${tone}`}>
+              <button
+                type="button"
+                disabled={locked || !active}
+                onClick={() => pickRight(r)}
+                className={`${optionBase} ${tone}`}
+              >
                 {r}
               </button>
             </li>
           );
         })}
       </ul>
-      {!locked && <p className="col-span-2 text-sm text-mute">{active ? `Now tap the meaning of “${active}”.` : "Tap a word on the left, then its meaning on the right. Tap a matched word to undo."}</p>}
+      {!locked && (
+        <p className="col-span-2 text-sm text-mute">
+          {active ? formatText(ui.matchingPickRight, { word: active }) : ui.matchingHelper}
+        </p>
+      )}
     </div>
   );
 }
@@ -403,11 +451,14 @@ interface RecognitionLike {
 
 function getRecognition(): (new () => RecognitionLike) | null {
   if (typeof window === "undefined") return null;
-  const w = window as unknown as { SpeechRecognition?: new () => RecognitionLike; webkitSpeechRecognition?: new () => RecognitionLike };
+  const w = window as unknown as {
+    SpeechRecognition?: new () => RecognitionLike;
+    webkitSpeechRecognition?: new () => RecognitionLike;
+  };
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
 
-function SpeakInput({ exercise, response, onChange, locked, locale }: ExerciseInputProps) {
+function SpeakInput({ exercise, response, onChange, locked, locale, ui }: ExerciseInputProps & { ui: UIText }) {
   const target = typeof exercise.content.target === "string" ? exercise.content.target : "";
   const hint = typeof exercise.content.hint === "string" ? exercise.content.hint : null;
   const transliteration = typeof exercise.content.transliteration === "string" ? exercise.content.transliteration : null;
@@ -433,10 +484,10 @@ function SpeakInput({ exercise, response, onChange, locked, locale }: ExerciseIn
     rec.onresult = (e) => {
       const transcript = e.results[0]?.[0]?.transcript ?? "";
       if (transcript) onChange({ kind: "speech", mode: "recognized", transcript });
-      else setProblem("We did not catch that. Try again.");
+      else setProblem(ui.tryAgain);
     };
     rec.onerror = () => {
-      setProblem("The microphone is not available. You can rate yourself instead.");
+      setProblem(ui.selfRatePrompt);
       setSelfMode(true);
       setListening(false);
     };
@@ -457,14 +508,16 @@ function SpeakInput({ exercise, response, onChange, locked, locale }: ExerciseIn
   return (
     <div className="space-y-4">
       <div className="rounded-2xl border border-line bg-sunk p-5 text-center">
-        <p className="font-script text-2xl font-bold" lang={locale}>
+        <p className="font-script text-2xl font-bold text-ink" lang={locale}>
           {target}
         </p>
-        {transliteration && <p className="mt-1 text-sm text-mute">{transliteration}</p>}
+        {transliteration && (
+          <p className="mt-1.5 text-base font-semibold text-cobalt">{transliteration}</p>
+        )}
         {hint && <p className="mt-1 text-sm text-mute">{hint}</p>}
         {canSpeak() && (
           <button type="button" className="btn-ghost mt-3" onClick={() => speak(target, locale)}>
-            <Volume2 size={16} aria-hidden="true" /> Hear it
+            <Volume2 size={16} aria-hidden="true" /> {ui.playAudio}
           </button>
         )}
       </div>
@@ -480,38 +533,40 @@ function SpeakInput({ exercise, response, onChange, locked, locale }: ExerciseIn
           >
             {listening ? (
               <>
-                <Square size={16} aria-hidden="true" /> Stop
+                <Square size={16} aria-hidden="true" /> {ui.stopListening}
               </>
             ) : (
               <>
-                <Mic size={18} aria-hidden="true" /> {transcript ? "Try again" : "Tap and speak"}
+                <Mic size={18} aria-hidden="true" /> {transcript ? ui.tryAgain : ui.tapAndSpeak}
               </>
             )}
           </button>
           {transcript && (
             <p className="text-sm text-mute" role="status">
-              We heard: <span className="font-semibold text-ink">{transcript}</span>
+              {ui.weHeard} <span className="font-semibold text-ink">{transcript}</span>
             </p>
           )}
           {problem && <p className="text-sm text-coral">{problem}</p>}
           {!locked && (
-            <button type="button" className="text-sm font-semibold text-cobalt underline" onClick={() => setSelfMode(true)}>
-              I cannot use my microphone
+            <button
+              type="button"
+              className="block mx-auto text-sm font-semibold text-cobalt underline"
+              onClick={() => setSelfMode(true)}
+            >
+              {ui.cannotUseMic}
             </button>
           )}
         </div>
       )}
 
       {useSelf && (
-        <div className="space-y-2">
-          <p className="text-center text-sm text-mute">
-            Say it out loud, then rate yourself. Self-ratings are saved but do not count toward your speaking score.
-          </p>
-          <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Rate yourself">
+        <div className="space-y-2.5">
+          <p className="text-center text-sm text-mute">{ui.selfRatePrompt}</p>
+          <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label={ui.selfRatePrompt}>
             {([
-              [1, "Needs work"],
-              [2, "Okay"],
-              [3, "Confident"],
+              [1, ui.selfRate1],
+              [2, ui.selfRate2],
+              [3, ui.selfRate3],
             ] as const).map(([value, label]) => (
               <button
                 key={value}
@@ -520,15 +575,19 @@ function SpeakInput({ exercise, response, onChange, locked, locale }: ExerciseIn
                 aria-checked={rating === value}
                 disabled={locked}
                 onClick={() => onChange({ kind: "speech", mode: "self", rating: value })}
-                className={`${optionBase} ${rating === value ? optionTone("selected") : optionTone("idle")} text-center`}
+                className={`${optionBase} ${rating === value ? optionTone("selected") : optionTone("idle")} text-center text-sm`}
               >
                 {label}
               </button>
             ))}
           </div>
           {canListen && !locked && (
-            <button type="button" className="mx-auto block text-sm font-semibold text-cobalt underline" onClick={() => setSelfMode(false)}>
-              Use the microphone instead
+            <button
+              type="button"
+              className="mx-auto block text-sm font-semibold text-cobalt underline"
+              onClick={() => setSelfMode(false)}
+            >
+              {ui.useMicInstead}
             </button>
           )}
         </div>

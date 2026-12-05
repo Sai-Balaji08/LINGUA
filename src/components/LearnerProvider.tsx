@@ -1,0 +1,325 @@
+"use client";
+
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import type { SessionUser } from "@/lib/local-auth";
+import type { Rating } from "@/lib/srs";
+import type { Skill, VocabularyWord } from "@/lib/types";
+import { buildCourse, pairKeyOf, type LocalizedCourse, type LocalizedLesson } from "@/lib/i18n/curriculum";
+import { LANGUAGES, type LangCode } from "@/lib/i18n/languages";
+import { getUI, type UIText } from "@/lib/i18n/translations";
+import {
+  addCustomWordToDeck,
+  applyCardReview,
+  countCompletedLessons,
+  createInitialLearnerState,
+  getNextLesson,
+  getPairProgress,
+  loadLearnerState,
+  recordLessonAttempt,
+  removeWordFromDeck,
+  saveLearnerState,
+  saveWordsToDeck,
+  setNativeLanguage,
+  setTargetLanguage,
+  type AttemptRecord,
+  type LearnerState,
+  type LessonProgressRecord,
+  type SavedVocabRecord,
+} from "@/lib/learner-store";
+
+interface LearnerContextValue {
+  user: SessionUser;
+  hydrated: boolean;
+  state: LearnerState;
+  hasChosenNative: boolean;
+  nativeLang: LangCode;
+  targetLang: LangCode;
+  ui: UIText;
+  course: LocalizedCourse;
+  progress: Record<string, LessonProgressRecord>;
+  nextLesson: LocalizedLesson | null;
+  completedCount: number;
+  pairAttempts: AttemptRecord[];
+  pairSavedWords: SavedVocabRecord[];
+  dueWords: SavedVocabRecord[];
+  speakingKey: string | null;
+  speechSupported: boolean;
+  toggleSpeak: (key: string, text: string, locale: string, rate?: number) => void;
+  stopSpeech: () => void;
+  selectNativeLang: (lang: LangCode) => void;
+  selectTargetLang: (lang: LangCode) => void;
+  completeLesson: (input: {
+    lessonId: string;
+    score: number;
+    correct: number;
+    total: number;
+    passed: boolean;
+    xp: number;
+    durationSeconds: number;
+    bySkill: { skill: Skill; correct: number; total: number }[];
+  }) => { firstCompletion: boolean; nextState: LearnerState };
+  saveLessonVocab: (words: VocabularyWord[]) => number;
+  addCustomVocab: (term: string, translation: string) => void;
+  removeVocab: (wordId: string) => void;
+  reviewVocab: (wordId: string, rating: Rating) => void;
+  logout: () => Promise<void>;
+}
+
+const LearnerContext = createContext<LearnerContextValue | null>(null);
+
+export function LearnerProvider({ user, children }: { user: SessionUser; children: ReactNode }) {
+  const [state, setState] = useState<LearnerState>(() => createInitialLearnerState());
+  const [hydrated, setHydrated] = useState(false);
+  const [speakingKey, setSpeakingKey] = useState<string | null>(null);
+  const [speechSupported, setSpeechSupported] = useState(false);
+
+  useEffect(() => {
+    const loaded = loadLearnerState(user.key);
+    setState(loaded);
+    setHydrated(true);
+    setSpeechSupported(typeof window !== "undefined" && "speechSynthesis" in window);
+  }, [user.key]);
+
+  const hasChosenNative = state.nativeLang !== null;
+  const nativeLang: LangCode = state.nativeLang ?? "en";
+  const targetLang: LangCode = state.targetLang === nativeLang ? (nativeLang === "en" ? "te" : "en") : state.targetLang;
+
+  useEffect(() => {
+    if (typeof document !== "undefined") {
+      document.documentElement.lang = nativeLang;
+    }
+  }, [nativeLang]);
+
+  useEffect(() => {
+    return () => {
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
+
+  const persist = useCallback(
+    (updater: (prev: LearnerState) => LearnerState): LearnerState => {
+      let result = state;
+      setState((prev) => {
+        result = updater(prev);
+        saveLearnerState(user.key, result);
+        return result;
+      });
+      return result;
+    },
+    [state, user.key],
+  );
+
+  const stopSpeech = useCallback(() => {
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+    setSpeakingKey(null);
+  }, []);
+
+  const toggleSpeak = useCallback(
+    (key: string, text: string, locale: string, rate = 0.92) => {
+      if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+      if (speakingKey === key) {
+        window.speechSynthesis.cancel();
+        setSpeakingKey(null);
+        return;
+      }
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = locale;
+      utterance.rate = rate;
+      // Pick a matching voice when available for clearer Indian/regional accents
+      const voices = window.speechSynthesis.getVoices();
+      const prefix = locale.toLowerCase().split("-")[0];
+      const match =
+        voices.find((v) => v.lang.toLowerCase() === locale.toLowerCase()) ??
+        voices.find((v) => v.lang.toLowerCase().startsWith(prefix));
+      if (match) utterance.voice = match;
+      utterance.onend = () => setSpeakingKey((cur) => (cur === key ? null : cur));
+      utterance.onerror = () => setSpeakingKey((cur) => (cur === key ? null : cur));
+      setSpeakingKey(key);
+      window.speechSynthesis.speak(utterance);
+    },
+    [speakingKey],
+  );
+
+  const selectNativeLang = useCallback(
+    (lang: LangCode) => {
+      stopSpeech();
+      persist((prev) => setNativeLanguage(prev, lang));
+    },
+    [persist, stopSpeech],
+  );
+
+  const selectTargetLang = useCallback(
+    (lang: LangCode) => {
+      stopSpeech();
+      persist((prev) => setTargetLanguage(prev, lang));
+    },
+    [persist, stopSpeech],
+  );
+
+  const ui = useMemo(() => getUI(nativeLang), [nativeLang]);
+  const course = useMemo(() => buildCourse(nativeLang, targetLang), [nativeLang, targetLang]);
+  const pairKey = useMemo(() => pairKeyOf(nativeLang, targetLang), [nativeLang, targetLang]);
+  const progress = useMemo(() => getPairProgress(state, nativeLang, targetLang), [state, nativeLang, targetLang]);
+  const nextLesson = useMemo(() => getNextLesson(course.flatLessons, progress), [course.flatLessons, progress]);
+  const completedCount = useMemo(
+    () => countCompletedLessons(course.flatLessons, progress),
+    [course.flatLessons, progress],
+  );
+
+  const pairAttempts = useMemo(
+    () => state.attempts.filter((a) => a.pairKey === pairKey),
+    [state.attempts, pairKey],
+  );
+
+  const pairSavedWords = useMemo(
+    () => state.savedWords.filter((w) => w.pairKey === pairKey),
+    [state.savedWords, pairKey],
+  );
+
+  const dueWords = useMemo(() => {
+    const now = Date.now();
+    return pairSavedWords.filter((w) => new Date(w.due_at).getTime() <= now);
+  }, [pairSavedWords]);
+
+  const completeLesson = useCallback(
+    (input: {
+      lessonId: string;
+      score: number;
+      correct: number;
+      total: number;
+      passed: boolean;
+      xp: number;
+      durationSeconds: number;
+      bySkill: { skill: Skill; correct: number; total: number }[];
+    }) => {
+      const outcome = recordLessonAttempt(state, {
+        nativeLang,
+        targetLang,
+        ...input,
+      });
+      setState(outcome.nextState);
+      saveLearnerState(user.key, outcome.nextState);
+      return outcome;
+    },
+    [state, nativeLang, targetLang, user.key],
+  );
+
+  const saveLessonVocab = useCallback(
+    (words: VocabularyWord[]) => {
+      const { nextState, added } = saveWordsToDeck(state, pairKey, words);
+      if (added > 0) {
+        setState(nextState);
+        saveLearnerState(user.key, nextState);
+      }
+      return added;
+    },
+    [state, pairKey, user.key],
+  );
+
+  const addCustomVocab = useCallback(
+    (term: string, translation: string) => {
+      persist((prev) => addCustomWordToDeck(prev, pairKey, term, translation));
+    },
+    [persist, pairKey],
+  );
+
+  const removeVocab = useCallback(
+    (wordId: string) => {
+      persist((prev) => removeWordFromDeck(prev, wordId));
+    },
+    [persist],
+  );
+
+  const reviewVocab = useCallback(
+    (wordId: string, rating: Rating) => {
+      persist((prev) => applyCardReview(prev, wordId, rating));
+    },
+    [persist],
+  );
+
+  const logout = useCallback(async () => {
+    stopSpeech();
+    await fetch("/api/auth/logout", {
+      method: "POST",
+      headers: { "X-Requested-With": "lingua-app" },
+    });
+    window.location.assign("/");
+  }, [stopSpeech]);
+
+  const value = useMemo<LearnerContextValue>(
+    () => ({
+      user,
+      hydrated,
+      state,
+      hasChosenNative,
+      nativeLang,
+      targetLang,
+      ui,
+      course,
+      progress,
+      nextLesson,
+      completedCount,
+      pairAttempts,
+      pairSavedWords,
+      dueWords,
+      speakingKey,
+      speechSupported,
+      toggleSpeak,
+      stopSpeech,
+      selectNativeLang,
+      selectTargetLang,
+      completeLesson,
+      saveLessonVocab,
+      addCustomVocab,
+      removeVocab,
+      reviewVocab,
+      logout,
+    }),
+    [
+      user,
+      hydrated,
+      state,
+      hasChosenNative,
+      nativeLang,
+      targetLang,
+      ui,
+      course,
+      progress,
+      nextLesson,
+      completedCount,
+      pairAttempts,
+      pairSavedWords,
+      dueWords,
+      speakingKey,
+      speechSupported,
+      toggleSpeak,
+      stopSpeech,
+      selectNativeLang,
+      selectTargetLang,
+      completeLesson,
+      saveLessonVocab,
+      addCustomVocab,
+      removeVocab,
+      reviewVocab,
+      logout,
+    ],
+  );
+
+  return <LearnerContext.Provider value={value}>{children}</LearnerContext.Provider>;
+}
+
+export function useLearner() {
+  const ctx = useContext(LearnerContext);
+  if (!ctx) throw new Error("useLearner must be used within LearnerProvider");
+  return ctx;
+}
+
+export function useNativeMeta() {
+  const { nativeLang } = useLearner();
+  return LANGUAGES[nativeLang];
+}
