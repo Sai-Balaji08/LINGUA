@@ -80,6 +80,73 @@ export function LearnerProvider({ user, children }: { user: SessionUser; childre
     setSpeechSupported(typeof window !== "undefined" && "speechSynthesis" in window);
   }, [user.key]);
 
+  // Continuous mandatory session enforcement across pages, back-button restores, and open tabs
+  useEffect(() => {
+    let active = true;
+    const forceToLogin = () => {
+      if (!active) return;
+      const current = `${window.location.pathname}${window.location.search}`;
+      const target = current && current !== "/" ? `/?next=${encodeURIComponent(current)}` : "/";
+      window.location.replace(target);
+    };
+
+    const verifySession = async () => {
+      try {
+        const res = await fetch("/api/auth/me", {
+          method: "GET",
+          cache: "no-store",
+          credentials: "same-origin",
+        });
+        if (!active) return;
+        if (!res.ok) {
+          forceToLogin();
+          return;
+        }
+        const data = (await res.json().catch(() => null)) as { authenticated?: boolean; user?: { key?: string } } | null;
+        if (!data?.authenticated || data.user?.key !== user.key) {
+          forceToLogin();
+        }
+      } catch {
+        // Ignore transient offline hiccups without stranding the user.
+      }
+    };
+
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") void verifySession();
+    };
+    const onFocus = () => void verifySession();
+    const onPageShow = (e: PageTransitionEvent) => {
+      if (e.persisted) void verifySession();
+    };
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === "lingua:session:logout") forceToLogin();
+    };
+
+    let channel: BroadcastChannel | null = null;
+    if (typeof BroadcastChannel !== "undefined") {
+      channel = new BroadcastChannel("lingua-session");
+      channel.onmessage = (event) => {
+        if (event.data === "logout") forceToLogin();
+      };
+    }
+
+    const timer = window.setInterval(() => void verifySession(), 60_000);
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pageshow", onPageShow);
+    window.addEventListener("storage", onStorage);
+
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pageshow", onPageShow);
+      window.removeEventListener("storage", onStorage);
+      channel?.close();
+    };
+  }, [user.key]);
+
   const hasChosenNative = state.nativeLang !== null;
   const nativeLang: LangCode = state.nativeLang ?? "en";
   const targetLang: LangCode = state.targetLang === nativeLang ? (nativeLang === "en" ? "te" : "en") : state.targetLang;
@@ -248,7 +315,17 @@ export function LearnerProvider({ user, children }: { user: SessionUser; childre
       method: "POST",
       headers: { "X-Requested-With": "lingua-app" },
     });
-    window.location.assign("/");
+    try {
+      if (typeof BroadcastChannel !== "undefined") {
+        const ch = new BroadcastChannel("lingua-session");
+        ch.postMessage("logout");
+        ch.close();
+      }
+      window.localStorage.setItem("lingua:session:logout", String(Date.now()));
+    } catch {
+      // Ignore storage/channel errors cleanly.
+    }
+    window.location.replace("/");
   }, [stopSpeech]);
 
   const value = useMemo<LearnerContextValue>(

@@ -111,6 +111,8 @@ function verifyPayload<T>(token: string | undefined | null): T | null {
   }
 }
 
+const SESSION_REFRESH_AGE_SECONDS = 60 * 60; // Refresh cookie sliding window after 1 hour of activity
+
 export function createSessionToken(username: string, nowSec = Math.floor(Date.now() / 1000)): string {
   const clean = username.trim().normalize("NFC");
   const session: SessionUser = {
@@ -129,6 +131,21 @@ export function verifySessionToken(token: string | undefined | null, nowSec = Ma
   }
   if (parsed.exp <= nowSec) return null;
   return parsed;
+}
+
+/** Returns true when a valid session should be refreshed to extend its sliding window. */
+export function shouldRefreshSession(user: SessionUser, nowSec = Math.floor(Date.now() / 1000)): boolean {
+  return nowSec - user.iat >= SESSION_REFRESH_AGE_SECONDS;
+}
+
+/** Validates a post-login redirect target so it can only point to a safe in-app relative path. */
+export function sanitizeNextPath(raw: string | null | undefined): string {
+  if (!raw || typeof raw !== "string") return "/";
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.startsWith("/\\") || trimmed.startsWith("/api/")) {
+    return "/";
+  }
+  return trimmed;
 }
 
 export function readVaultCookie(token: string | undefined | null): StoredAccount[] {

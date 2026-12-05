@@ -26,16 +26,13 @@ export function CourseMapView() {
   return (
     <div className="min-h-screen bg-paper text-ink">
       <AppHeader />
-      <main className="mx-auto max-w-5xl space-y-8 px-4 py-8 sm:px-6">
+      <main className="mx-auto max-w-4xl space-y-7 px-4 py-8 sm:px-6">
         <header className="space-y-4">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <h1 className="font-display text-3xl font-extrabold tracking-tight">{course.title}</h1>
-              <p className="mt-1 text-sm text-mute sm:text-base">{course.subtitle}</p>
-            </div>
-            <div className="text-right text-sm font-semibold text-cobalt tabular-nums">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <h1 className="font-display text-2xl font-extrabold tracking-tight sm:text-3xl">{course.title}</h1>
+            <span className="text-sm font-semibold text-cobalt tabular-nums">
               {formatText(ui.lessonsCount, { done: completedCount, total: totalLessons })} · {pct}%
-            </div>
+            </span>
           </div>
 
           <div className="h-2.5 w-full overflow-hidden rounded-full bg-sunk">
@@ -45,8 +42,7 @@ export function CourseMapView() {
             />
           </div>
 
-          {/* Target language quick switcher */}
-          <div className="flex flex-wrap items-center gap-2 pt-1">
+          <div className="flex flex-wrap items-center gap-2">
             {targetOptions.map((meta) => {
               const selected = targetLang === meta.code;
               return (
@@ -67,22 +63,19 @@ export function CourseMapView() {
           </div>
         </header>
 
-        <div className="space-y-6">
+        <div className="space-y-4">
           {course.categories.map((cat) => {
             const catDone = cat.lessons.filter((l) => progress[l.id]?.status === "completed").length;
             return (
               <section key={cat.id} className="card overflow-hidden">
-                <div className="border-b border-line bg-sunk/40 px-5 py-4 sm:px-6">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-mute tabular-nums">
-                    <span>
-                      0{cat.position} · {cat.levelCode}
-                    </span>
-                    <span>
-                      {formatText(ui.lessonsCount, { done: catDone, total: cat.lessons.length })}
-                    </span>
-                  </div>
-                  <h2 className="mt-1 font-display text-xl font-extrabold text-ink">{cat.title}</h2>
-                  <p className="mt-0.5 text-sm text-mute">{cat.description}</p>
+                <div className="flex items-center justify-between gap-3 border-b border-line bg-sunk/40 px-5 py-3.5">
+                  <h2 className="font-display text-base font-extrabold text-ink sm:text-lg">
+                    <span className="mr-2 text-xs font-bold text-mute tabular-nums">0{cat.position}</span>
+                    {cat.title}
+                  </h2>
+                  <span className="text-xs font-semibold text-mute tabular-nums">
+                    {catDone}/{cat.lessons.length}
+                  </span>
                 </div>
 
                 <ul className="divide-y divide-line">
@@ -94,43 +87,37 @@ export function CourseMapView() {
                       <li key={lesson.id}>
                         <Link
                           href={`/learn/${lesson.id}`}
-                          className="flex flex-wrap items-center justify-between gap-4 px-5 py-4 transition hover:bg-sunk/50 sm:px-6"
+                          className="flex items-center justify-between gap-4 px-5 py-3.5 transition hover:bg-sunk/50"
                         >
-                          <div className="flex min-w-0 flex-1 items-start gap-3">
-                            <div className="mt-0.5 shrink-0">
-                              {done ? (
-                                <CheckCircle2 size={20} className="text-mint" aria-hidden="true" />
-                              ) : (
-                                <BookOpen
-                                  size={20}
-                                  className={isUpNext ? "text-cobalt" : "text-mute"}
-                                  aria-hidden="true"
-                                />
-                              )}
-                            </div>
+                          <div className="flex min-w-0 items-center gap-3">
+                            {done ? (
+                              <CheckCircle2 size={18} className="shrink-0 text-mint" aria-hidden="true" />
+                            ) : (
+                              <BookOpen
+                                size={18}
+                                className={`shrink-0 ${isUpNext ? "text-cobalt" : "text-mute"}`}
+                                aria-hidden="true"
+                              />
+                            )}
                             <div className="min-w-0">
-                              <h3 className="font-display text-base font-bold text-ink">{lesson.title}</h3>
-                              <p className="mt-0.5 text-sm text-mute">{lesson.description}</p>
-                              <p className="mt-1.5 text-xs font-medium text-mute tabular-nums">
-                                <span className={done ? "text-mint" : isUpNext ? "text-cobalt" : ""}>
-                                  {done ? ui.completedLabel : isUpNext ? ui.upNextLabel : ui.notStartedLabel}
-                                </span>
-                                {done && ` · ${formatText(ui.bestScoreLabel, { score: rec.bestScore })}`}
-                                {" · "}
-                                {formatText(ui.minutesShort, { n: lesson.estimatedMinutes })}
-                                {" · "}
-                                {formatText(ui.exercisesCount, { n: lesson.exercises.length })}
-                              </p>
+                              <h3 className="truncate font-display text-base font-bold text-ink">{lesson.title}</h3>
+                              {(done || isUpNext) && (
+                                <p className="text-xs font-medium text-mute tabular-nums">
+                                  <span className={done ? "text-mint" : "text-cobalt"}>
+                                    {done ? `${ui.completedLabel} · ${rec.bestScore}%` : ui.upNextLabel}
+                                  </span>
+                                </p>
+                              )}
                             </div>
                           </div>
 
                           <span
-                            className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold whitespace-nowrap ${
+                            className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold whitespace-nowrap sm:text-sm ${
                               isUpNext ? "bg-cobalt text-white" : "border border-line bg-surface text-ink"
                             }`}
                           >
                             <span>{done ? ui.reviewLesson : ui.startLesson}</span>
-                            <ArrowRight size={15} aria-hidden="true" />
+                            <ArrowRight size={14} aria-hidden="true" />
                           </span>
                         </Link>
                       </li>

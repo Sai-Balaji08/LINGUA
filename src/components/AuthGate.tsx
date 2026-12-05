@@ -1,12 +1,12 @@
 "use client";
 
-import { ArrowRight, Eye, EyeOff, Globe, Lock, User } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, Lock, User } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { LANGUAGES, SUPPORTED_LANGUAGES, type LangCode } from "@/lib/i18n/languages";
 import { getUI } from "@/lib/i18n/translations";
 
-export function AuthGate() {
+export function AuthGate({ nextPath = "/" }: { nextPath?: string }) {
   const [mode, setMode] = useState<"signup" | "login">("signup");
   const [previewLang, setPreviewLang] = useState<LangCode>("en");
   const [username, setUsername] = useState("");
@@ -50,8 +50,11 @@ export function AuthGate() {
         return;
       }
 
-      // Navigate cleanly to the authenticated landing page so the server reads the new HttpOnly cookie.
-      window.location.assign("/");
+      const safeDest =
+        nextPath && nextPath.startsWith("/") && !nextPath.startsWith("//") && !nextPath.startsWith("/api/")
+          ? nextPath
+          : "/";
+      window.location.replace(safeDest);
     } catch {
       setError("Network error. Please try again.");
       setSubmitting(false);
@@ -60,8 +63,8 @@ export function AuthGate() {
 
   return (
     <div className="min-h-screen bg-paper text-ink lg:grid lg:grid-cols-12">
-      {/* Left editorial showcase panel */}
-      <aside className="relative flex flex-col justify-between bg-cobalt px-6 py-8 text-white lg:col-span-5 lg:px-12 lg:py-12">
+      {/* Left minimal brand & language showcase */}
+      <aside className="flex flex-col justify-between bg-cobalt px-6 py-8 text-white lg:col-span-5 lg:px-12 lg:py-12">
         <div className="flex items-center justify-between">
           <div className="inline-flex items-center gap-2.5">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/15 font-display text-lg font-extrabold text-white">
@@ -75,62 +78,44 @@ export function AuthGate() {
         </div>
 
         <div className="my-10 space-y-6 lg:my-0">
-          <p className="text-sm font-semibold tracking-wide text-white/80">
-            {LANGUAGES[previewLang].greeting} · {LANGUAGES[previewLang].nativeName}
-          </p>
           <h1 className="font-display text-3xl font-extrabold leading-tight tracking-tight text-white sm:text-4xl">
             {ui.askNativeTitle}
           </h1>
-          <p className="max-w-md text-base leading-relaxed text-white/85">
-            {ui.askNativeSubtitle}
-          </p>
 
-          {/* Interactive preview switcher so visitors can preview the welcome copy in their own script */}
-          <div className="pt-2">
-            <p className="mb-2.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-white/75">
-              <Globe size={14} aria-hidden="true" />
-              <span>{ui.changeNativeLang}</span>
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {SUPPORTED_LANGUAGES.map((code) => {
-                const meta = LANGUAGES[code];
-                const active = previewLang === code;
-                return (
-                  <button
-                    key={code}
-                    type="button"
-                    onClick={() => setPreviewLang(code)}
-                    className={`rounded-lg px-3 py-1.5 text-sm font-semibold transition ${
-                      active
-                        ? "bg-white text-cobalt"
-                        : "bg-white/12 text-white hover:bg-white/20"
-                    }`}
-                  >
-                    {meta.nativeName}
-                  </button>
-                );
-              })}
-            </div>
+          <div className="flex flex-wrap gap-2">
+            {SUPPORTED_LANGUAGES.map((code) => {
+              const meta = LANGUAGES[code];
+              const active = previewLang === code;
+              return (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => setPreviewLang(code)}
+                  className={`rounded-lg px-3.5 py-2 text-sm font-semibold transition ${
+                    active ? "bg-white text-cobalt" : "bg-white/15 text-white hover:bg-white/25"
+                  }`}
+                >
+                  {meta.nativeName}
+                </button>
+              );
+            })}
           </div>
         </div>
 
-        <p className="text-xs leading-relaxed text-white/75">
-          {ui.authFootnote}
-        </p>
+        <div className="hidden lg:block" />
       </aside>
 
-      {/* Right username & password form */}
+      {/* Right compact username & password form */}
       <main className="flex flex-col justify-between px-6 py-8 sm:px-10 lg:col-span-7 lg:px-16 lg:py-12">
         <div className="hidden items-center justify-end lg:flex">
           <ThemeToggle />
         </div>
 
         <div className="mx-auto my-auto w-full max-w-md py-6">
-          {/* Interactive mode switcher */}
           <div
             role="tablist"
             aria-label="Account mode"
-            className="mb-6 grid grid-cols-2 rounded-xl border border-line bg-sunk p-1"
+            className="mb-5 grid grid-cols-2 rounded-xl border border-line bg-sunk p-1"
           >
             <button
               type="button"
@@ -166,11 +151,8 @@ export function AuthGate() {
             <h2 className="font-display text-2xl font-extrabold text-ink">
               {mode === "signup" ? ui.authTitleCreate : ui.authTitleLogin}
             </h2>
-            <p className="mt-2 text-sm leading-relaxed text-mute">
-              {mode === "signup" ? ui.authSubtitleCreate : ui.authSubtitleLogin}
-            </p>
 
-            <form onSubmit={handleSubmit} className="mt-6 space-y-5" noValidate>
+            <form onSubmit={handleSubmit} className="mt-6 space-y-4" noValidate>
               <div>
                 <label htmlFor="auth-username" className="label">
                   {ui.usernameLabel}
@@ -195,7 +177,6 @@ export function AuthGate() {
                     className="field !pl-10"
                   />
                 </div>
-                <p className="mt-1.5 text-xs text-mute">{ui.usernameHint}</p>
               </div>
 
               <div>
@@ -230,7 +211,6 @@ export function AuthGate() {
                     {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                   </button>
                 </div>
-                <p className="mt-1.5 text-xs text-mute">{ui.passwordHint}</p>
               </div>
 
               {error && (
@@ -245,7 +225,7 @@ export function AuthGate() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="btn-primary w-full !py-3 text-base"
+                className="btn-primary mt-2 w-full !py-3 text-base"
               >
                 <span>
                   {submitting

@@ -72,10 +72,6 @@ export function LocalizedLessonPlayer({ lessonId }: { lessonId: string }) {
     () => course.flatLessons.find((l) => l.id === lessonId) ?? null,
     [course.flatLessons, lessonId],
   );
-  const category = useMemo(
-    () => (lesson ? course.categories.find((c) => c.id === lesson.categoryId) ?? null : null),
-    [course.categories, lesson],
-  );
   const targetName = languageNameIn(targetLang, nativeLang);
 
   const [stage, setStage] = useState<"intro" | "exercise" | "summary">("intro");
@@ -243,11 +239,11 @@ export function LocalizedLessonPlayer({ lessonId }: { lessonId: string }) {
 
   /* ------------------------------ INTRO STAGE ------------------------------ */
   if (stage === "intro") {
-    const introSpeech = `${lesson.title}. ${lesson.description}. ${lesson.grammarNote}`;
+    const introSpeech = `${lesson.title}. ${lesson.grammarNote}`;
     return (
       <div className="min-h-screen bg-paper text-ink">
         <AppHeader />
-        <main className="mx-auto max-w-3xl space-y-6 px-4 py-8 sm:px-6">
+        <main className="mx-auto max-w-3xl space-y-6 px-4 py-7 sm:px-6">
           <Link
             href="/learn"
             className="inline-flex items-center gap-1.5 text-sm font-semibold text-mute hover:text-ink"
@@ -256,58 +252,45 @@ export function LocalizedLessonPlayer({ lessonId }: { lessonId: string }) {
             <span>{ui.backToCourse}</span>
           </Link>
 
-          <header className="space-y-2">
-            {category && (
-              <p className="text-xs font-semibold uppercase tracking-wider text-cobalt">
-                {category.title} · {category.levelCode}
-              </p>
-            )}
-            <h1 className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">
+          <header className="flex flex-wrap items-center justify-between gap-3">
+            <h1 className="font-display text-2xl font-extrabold tracking-tight sm:text-3xl">
               {lesson.title}
             </h1>
-            <p className="text-base text-mute">{lesson.description}</p>
-            <p className="text-xs font-medium text-mute tabular-nums">
-              {formatText(ui.minutesShort, { n: lesson.estimatedMinutes })} ·{" "}
-              {formatText(ui.exercisesCount, { n: lesson.exercises.length })}
-            </p>
+            {speechSupported && (
+              <button
+                type="button"
+                onClick={() => toggleSpeak("lesson-intro", introSpeech, course.nativeLocale)}
+                className="btn-ghost !px-3.5 !py-1.5 text-xs whitespace-nowrap"
+              >
+                {speakingKey === "lesson-intro" ? (
+                  <>
+                    <Square size={14} aria-hidden="true" />
+                    <span>{ui.stopReading}</span>
+                  </>
+                ) : (
+                  <>
+                    <Volume2 size={15} className="text-cobalt" aria-hidden="true" />
+                    <span>{ui.listenInNative}</span>
+                  </>
+                )}
+              </button>
+            )}
           </header>
 
-          {/* Grammar & Cultural Note in Native Language + Native Audio */}
-          <section className="card p-5 sm:p-6">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="font-display text-base font-bold text-ink">{ui.beforeYouStart}</h2>
-              {speechSupported && (
-                <button
-                  type="button"
-                  onClick={() => toggleSpeak("lesson-intro", introSpeech, course.nativeLocale)}
-                  className="btn-ghost !px-3.5 !py-1.5 text-xs whitespace-nowrap"
-                >
-                  {speakingKey === "lesson-intro" ? (
-                    <>
-                      <Square size={14} aria-hidden="true" />
-                      <span>{ui.stopReading}</span>
-                    </>
-                  ) : (
-                    <>
-                      <Volume2 size={15} className="text-cobalt" aria-hidden="true" />
-                      <span>{ui.listenInNative}</span>
-                    </>
-                  )}
-                </button>
-              )}
-            </div>
-            <p className="mt-3 text-sm leading-relaxed text-ink sm:text-base">{lesson.grammarNote}</p>
+          {/* Concise Grammar Tip */}
+          <section className="card px-5 py-4">
+            <p className="text-sm leading-relaxed text-ink">{lesson.grammarNote}</p>
           </section>
 
-          {/* Vocabulary Preview with Target & Native Audio + Native Phonetic Guide */}
+          {/* Words in this lesson */}
           <section className="space-y-3">
-            <h2 className="font-display text-lg font-extrabold">{ui.wordsInLesson}</h2>
+            <h2 className="font-display text-base font-extrabold">{ui.wordsInLesson}</h2>
             <ul className="card divide-y divide-line overflow-hidden">
               {lesson.vocabulary.map((word) => (
-                <li key={word.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
+                <li key={word.id} className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-baseline gap-2">
-                      <span className="font-script text-lg font-bold text-ink" lang={course.targetLocale}>
+                      <span className="font-script text-base font-bold text-ink sm:text-lg" lang={course.targetLocale}>
                         {word.term}
                       </span>
                       {word.transliteration && (
@@ -316,11 +299,11 @@ export function LocalizedLessonPlayer({ lessonId }: { lessonId: string }) {
                         </span>
                       )}
                     </div>
-                    <p className="mt-0.5 text-sm text-mute">{word.translation}</p>
+                    <p className="text-sm text-mute">{word.translation}</p>
                   </div>
 
                   {speechSupported && (
-                    <div className="flex shrink-0 items-center gap-1.5">
+                    <div className="flex shrink-0 items-center gap-1">
                       <button
                         type="button"
                         onClick={() => speak(word.term, course.targetLocale)}
@@ -333,7 +316,7 @@ export function LocalizedLessonPlayer({ lessonId }: { lessonId: string }) {
                       <button
                         type="button"
                         onClick={() => speak(word.translation, course.nativeLocale)}
-                        className="btn-quiet !px-2.5 !py-1.5 text-xs whitespace-nowrap"
+                        className="btn-quiet !px-2 !py-1.5 text-xs"
                         aria-label={formatText(ui.hearWord, { word: word.translation })}
                       >
                         <Volume2 size={14} aria-hidden="true" />
@@ -345,7 +328,7 @@ export function LocalizedLessonPlayer({ lessonId }: { lessonId: string }) {
             </ul>
           </section>
 
-          <div className="pt-2">
+          <div className="pt-1">
             <button
               type="button"
               onClick={() => {
@@ -375,41 +358,31 @@ export function LocalizedLessonPlayer({ lessonId }: { lessonId: string }) {
     return (
       <div className="min-h-screen bg-paper text-ink">
         <AppHeader />
-        <main className="mx-auto max-w-2xl space-y-6 px-4 py-10 sm:px-6">
-          <div className="card p-6 text-center sm:p-9">
-            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-cobalt-soft text-cobalt">
-              {summary.passed ? <CheckCircle2 size={34} /> : <RotateCcw size={30} />}
+        <main className="mx-auto max-w-xl space-y-6 px-4 py-10 sm:px-6">
+          <div className="card p-6 text-center sm:p-8">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-cobalt-soft text-cobalt">
+              {summary.passed ? <CheckCircle2 size={30} /> : <RotateCcw size={26} />}
             </div>
 
-            <h1 className="mt-4 font-display text-3xl font-extrabold">{headline}</h1>
-            <p className="mt-2 text-base text-mute">
-              {formatText(ui.scoreSummary, {
-                correct: summary.correct,
-                total: summary.total,
-                score: summary.score,
-              })}
+            <h1 className="mt-4 font-display text-2xl font-extrabold sm:text-3xl">{headline}</h1>
+            <p className="mt-2 font-display text-lg font-bold text-cobalt tabular-nums">
+              {summary.correct}/{summary.total} · {summary.score}%
             </p>
             {!summary.passed && (
-              <p className="mt-2 text-sm font-medium text-coral">{ui.aimForPass}</p>
+              <p className="mt-1.5 text-sm font-medium text-coral">{ui.aimForPass}</p>
             )}
-            <p className="mt-2 text-sm font-semibold text-cobalt tabular-nums">
-              {formatText(ui.xpNote, { xp: summary.xp })}
-            </p>
 
             {/* Skill accuracy breakdown */}
             {summary.bySkill.length > 0 && (
-              <div className="mt-6 rounded-2xl border border-line bg-sunk/60 p-4 text-left">
-                <h2 className="text-xs font-bold uppercase tracking-wider text-mute">{ui.bySkillTitle}</h2>
-                <div className="mt-3 space-y-2.5">
+              <div className="mt-5 rounded-2xl border border-line bg-sunk/50 p-4 text-left">
+                <div className="space-y-2.5">
                   {summary.bySkill.map((row) => {
                     const pct = Math.round((row.correct / row.total) * 100);
                     return (
                       <div key={row.skill} className="space-y-1">
                         <div className="flex items-center justify-between text-sm font-semibold">
                           <span>{ui.skillLabels[row.skill]}</span>
-                          <span className="tabular-nums text-mute">
-                            {row.correct}/{row.total} · {pct}%
-                          </span>
+                          <span className="tabular-nums text-mute">{pct}%</span>
                         </div>
                         <div className="h-2 w-full overflow-hidden rounded-full bg-line">
                           <div
@@ -424,15 +397,15 @@ export function LocalizedLessonPlayer({ lessonId }: { lessonId: string }) {
               </div>
             )}
 
-            {/* Save lesson words to flashcard deck */}
-            <div className="mt-6">
+            {/* Save lesson words */}
+            <div className="mt-5">
               {savedNotice ? (
                 <p className="text-sm font-semibold text-mint">{savedNotice}</p>
               ) : (
                 <button
                   type="button"
                   onClick={handleSaveVocab}
-                  className="btn-ghost w-full sm:w-auto"
+                  className="btn-ghost w-full"
                 >
                   <BookmarkPlus size={16} aria-hidden="true" />
                   <span>{formatText(ui.addWordsToDeck, { count: lesson.vocabulary.length })}</span>
@@ -441,7 +414,7 @@ export function LocalizedLessonPlayer({ lessonId }: { lessonId: string }) {
             </div>
 
             {/* Primary next-lesson & navigation actions */}
-            <div className="mt-7 space-y-3">
+            <div className="mt-6 space-y-2.5">
               {summary.passed && summary.nextLesson && summary.nextLesson.id !== lesson.id ? (
                 <Link
                   href={`/learn/${summary.nextLesson.id}`}
@@ -538,7 +511,7 @@ export function LocalizedLessonPlayer({ lessonId }: { lessonId: string }) {
             <div className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs font-bold uppercase tracking-wider text-cobalt">
-                  {ui.exTypeLabels[current.type]} · {ui.skillLabels[current.skill]}
+                  {ui.exTypeLabels[current.type]}
                 </p>
                 {speechSupported && (
                   <button
@@ -546,7 +519,7 @@ export function LocalizedLessonPlayer({ lessonId }: { lessonId: string }) {
                     onClick={() =>
                       toggleSpeak(
                         `ex-${current.id}`,
-                        `${current.prompt}. ${current.instructions ?? ""}`,
+                        current.prompt,
                         course.nativeLocale,
                       )
                     }
@@ -570,9 +543,6 @@ export function LocalizedLessonPlayer({ lessonId }: { lessonId: string }) {
               <h1 className="font-display text-2xl font-extrabold leading-snug text-ink sm:text-3xl">
                 {current.prompt}
               </h1>
-              {current.instructions && (
-                <p className="text-sm text-mute">{current.instructions}</p>
-              )}
             </div>
 
             <ExerciseInput
@@ -631,17 +601,13 @@ export function LocalizedLessonPlayer({ lessonId }: { lessonId: string }) {
             )}
 
             {/* Action footer */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5">
-              <p className="hidden text-xs text-mute sm:block">
-                {verdict ? ui.pressEnterContinue : ui.pressEnterCheck}
-              </p>
-
+            <div className="flex justify-end border-t border-line pt-5">
               {!verdict ? (
                 <button
                   type="button"
                   disabled={!canCheck}
                   onClick={handleCheck}
-                  className="btn-primary ml-auto w-full !py-3 text-base sm:w-auto sm:!px-8"
+                  className="btn-primary w-full !py-3 text-base sm:w-auto sm:!px-8"
                 >
                   {ui.checkAnswer}
                 </button>
@@ -649,7 +615,7 @@ export function LocalizedLessonPlayer({ lessonId }: { lessonId: string }) {
                 <button
                   type="button"
                   onClick={handleNext}
-                  className="btn-primary ml-auto w-full !py-3 text-base sm:w-auto sm:!px-8"
+                  className="btn-primary w-full !py-3 text-base sm:w-auto sm:!px-8"
                 >
                   <span>{isLast ? ui.finishLesson : ui.continueBtn}</span>
                   <ArrowRight size={18} aria-hidden="true" />

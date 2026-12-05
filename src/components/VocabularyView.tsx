@@ -201,11 +201,8 @@ export function VocabularyView() {
     <div className="min-h-screen bg-paper text-ink">
       <AppHeader />
       <main className="mx-auto max-w-5xl space-y-10 px-4 py-8 sm:px-6">
-        <header className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <h1 className="font-display text-3xl font-extrabold tracking-tight">{ui.vocabTitle}</h1>
-            <p className="mt-1 text-sm text-mute sm:text-base">{ui.vocabSubtitle}</p>
-          </div>
+        <header className="flex flex-wrap items-center justify-between gap-4">
+          <h1 className="font-display text-2xl font-extrabold tracking-tight sm:text-3xl">{ui.vocabTitle}</h1>
 
           {pairSavedWords.length > 0 && (
             <button type="button" onClick={startReview} className="btn-primary whitespace-nowrap">
@@ -337,10 +334,7 @@ export function VocabularyView() {
 
         {/* Course Vocabulary Library */}
         <section className="space-y-4">
-          <div>
-            <h2 className="font-display text-2xl font-extrabold">{ui.wordLibraryTitle}</h2>
-            <p className="mt-1 text-sm text-mute">{ui.wordLibrarySub}</p>
-          </div>
+          <h2 className="font-display text-xl font-extrabold">{ui.wordLibraryTitle}</h2>
 
           <div className="grid gap-3 sm:grid-cols-2">
             {library.slice(0, 24).map((w) => {

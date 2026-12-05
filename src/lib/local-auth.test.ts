@@ -7,6 +7,8 @@ import {
   hashPassword,
   mergeVaultAccount,
   readVaultCookie,
+  sanitizeNextPath,
+  shouldRefreshSession,
   verifyPassword,
   verifySessionToken,
 } from "@/lib/local-auth";
@@ -27,17 +29,30 @@ describe("local username/password auth", () => {
     expect(credentialsSchema.safeParse({ username: "sai", password: "123" }).success).toBe(false);
   });
 
-  it("signs, verifies, and rejects tampered or expired session tokens", () => {
+  it("signs, verifies, refreshes, and rejects tampered or expired session tokens", () => {
     const now = 1_700_000_000;
     const token = createSessionToken("SaiLearner", now);
     const verified = verifySessionToken(token, now + 60);
     expect(verified?.username).toBe("SaiLearner");
     expect(verified?.key).toBe("sailearner");
 
+    // Fresh token does not need refresh yet; token older than 1 hour does.
+    expect(shouldRefreshSession(verified!, now + 60)).toBe(false);
+    expect(shouldRefreshSession(verified!, now + 3601)).toBe(true);
+
     // Tampered token must fail.
     expect(verifySessionToken(`${token}x`, now + 60)).toBeNull();
     // Expired token must fail.
     expect(verifySessionToken(token, now + 60 * 60 * 24 * 31)).toBeNull();
+  });
+
+  it("sanitizes post-login redirect paths against open redirects", () => {
+    expect(sanitizeNextPath("/learn/greetings-1")).toBe("/learn/greetings-1");
+    expect(sanitizeNextPath("/vocabulary?mode=review")).toBe("/vocabulary?mode=review");
+    expect(sanitizeNextPath("//evil.com")).toBe("/");
+    expect(sanitizeNextPath("https://evil.com")).toBe("/");
+    expect(sanitizeNextPath("/api/auth/me")).toBe("/");
+    expect(sanitizeNextPath(undefined)).toBe("/");
   });
 
   it("persists and recovers hashed accounts from a signed vault token", () => {
